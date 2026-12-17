@@ -222,7 +222,10 @@ type Runner struct {
 	// Copies made via [Runner.Subshell] have their own, as they may start
 	// jobs while this runner waits, and so does a job, to wait for the jobs
 	// started within it. It must be non-nil.
-	bgJobs *sync.WaitGroup
+	bgJobs WaitGroup // agent9: was *sync.WaitGroup; see [Spawner]
+
+	// spawner, when set, runs the concurrent work; see [Spawner].
+	spawner Spawner
 
 	// jobsCtx, when non-nil, is the context which ends background jobs
 	// instead of the one given to Run; see [BackgroundContext].
@@ -231,7 +234,7 @@ type Runner struct {
 	// pipeProcSubsts holds the done channels of the process substitutions
 	// started by the last command of a pipeline, which runs in a subshell.
 	// They are not jobs of this shell, but a plain wait still waits for them.
-	pipeProcSubsts []chan struct{}
+	pipeProcSubsts []Event // agent9: was []chan struct{}
 
 	// bgStarted is non-nil when this runner is a background subshell
 	// whose statement may amount to starting one external program;
@@ -377,7 +380,7 @@ func (e *exitStatus) fromHandlerError(err error) {
 type bgProc struct {
 	// closed when the background process finishes,
 	// after which point the result fields below are set.
-	done chan struct{}
+	done Event // agent9: was chan struct{}
 
 	exit *exitStatus
 
@@ -407,7 +410,7 @@ type bgProc struct {
 // newBgProc returns a background job with the next fake PID.
 func (r *Runner) newBgProc() bgProc {
 	return bgProc{
-		done: make(chan struct{}),
+		done: r.newEvent(),
 		exit: new(exitStatus),
 		id:   "g" + strconv.Itoa(len(r.bgProcs)+1),
 	}
@@ -471,7 +474,7 @@ func New(opts ...RunnerOption) (*Runner, error) {
 		accessHandler:        DefaultAccessHandler(),
 		procSubstHandler:     DefaultProcSubstHandler(),
 		procSubsts:           &procSubstRegistry{},
-		bgJobs:               new(sync.WaitGroup),
+		bgJobs:               new(sync.WaitGroup), // [WithSpawner] has not run yet; see Reset
 
 		// Options like Params("-o") may print before StdIO is applied.
 		stdout: io.Discard,
@@ -1160,6 +1163,7 @@ func (r *Runner) Reset() {
 		procSubstHandler:     r.procSubstHandler,
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
+		spawner:              r.spawner,
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
 
@@ -1431,7 +1435,7 @@ func (r *Runner) WaitBackground() {
 // the copy.
 func (r *Runner) Subshell() *Runner {
 	r2 := r.subshell(true)
-	r2.bgJobs = new(sync.WaitGroup)
+	r2.bgJobs = r.newWaitGroup()
 	r2.holds = nil // no statement is in progress, and a copy never releases
 	return r2
 }
@@ -1464,6 +1468,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		procSubstHandler:     r.procSubstHandler,
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
+		spawner:              r.spawner,
 		jobsCtx:              r.jobsCtx,
 		stdin:                r.stdin,
 		stdout:               r.stdout,

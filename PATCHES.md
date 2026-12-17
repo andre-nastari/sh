@@ -1,0 +1,30 @@
+# Patches on mvdan.cc/sh/v3 v3.15.0
+
+mvdan.cc/sh/v3 v3.15.0 with the changes agent9 (usejota) needs, used through a
+`replace` in its go.mod. The module path stays mvdan.cc/sh/v3. Every change
+from upstream is listed here and marked `agent9:` in the code.
+
+## interp
+
+- **Spawner** (`interp/spawner.go`, new). `WithSpawner` hands the runner's
+  concurrent work to a `Spawner`: pipeline elements, background jobs and
+  process substitutions (`Runner.bgJobs` is a `WaitGroup` interface, a job's
+  `done` an `Event`), here-document writers, and the pipes between them.
+  Without one the runner behaves as upstream. agent9's `temporalsh` runs it
+  on `workflow.Go`, `workflow.WaitGroup` and `workflow.Channel`, so a shell
+  inside a Temporal workflow never blocks outside its scheduler.
+- **Stdin is an interface** (`interp/stdin_os.go`). Upstream requires an
+  `*os.File` and copies any other reader into an `os.Pipe` from a goroutine,
+  which races with the caller (`go test -race`) and which no workflow can
+  schedule. A non-file reader is now used as is. The cost: a host
+  subprocess given a non-file stdin gets it through `os/exec`'s own copy,
+  which reads ahead, so the shell cannot read the rest after it
+  (`TestRunnerNonFileStdin` is skipped). agent9 runs no host processes.
+- **$SRANDOM** (`interp/vars.go`) draws from `$RANDOM`'s generator once it is
+  seeded, instead of crypto/rand, so a seeded shell repeats.
+
+Not covered by the Spawner: the default exec and process substitution
+handlers (host processes and FIFOs), `read`'s cancellation, which uses
+`context.AfterFunc`, `BackgroundContext`'s jobs, and the mutex around
+command substitution output, which a writer that yields while holding it
+could block.

@@ -37,6 +37,13 @@ func (r jsReader) Close() error {
 
 func (jsReader) SetReadDeadline(t time.Time) error { return nil }
 
+func asStdinFile(r io.Reader) stdinFile {
+	if f, ok := r.(stdinFile); ok {
+		return f
+	}
+	return jsReader{r}
+}
+
 // newPipe returns an in-process pipe.
 func newPipe() (stdinFile, *io.PipeWriter, error) {
 	pr, pw := io.Pipe()

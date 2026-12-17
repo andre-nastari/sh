@@ -143,7 +143,7 @@ func (r *Runner) fillExpandConfig(ctx context.Context) {
 			r.bgJobs.Go(func() {
 				defer func() {
 					*bg.exit = r2.exit
-					close(bg.done)
+					bg.done.Set()
 				}()
 				defer r2.releaseHolds(0)
 				defer func() {
@@ -397,7 +397,7 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 		r.unsupported()
 	} else if st.Background {
 		r2 := r.bgSubshell()
-		r2.bgJobs = new(sync.WaitGroup)
+		r2.bgJobs = r.newWaitGroup()
 		st2 := *st
 		st2.Background = false
 		r2.bgDropHolds = true
@@ -441,7 +441,7 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 				r2.exit = exitStatus{code: 128 + uint8(sig)} // like Bash
 			}
 			*bg.exit = r2.exit
-			close(bg.done)
+			bg.done.Set()
 			// The jobs started within this one, including those of its
 			// subshells, follow its context; release it once they are done.
 			// As each of them waits in turn, this covers all descendants.
@@ -755,7 +755,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				r.stmt(ctx, cm.Y)
 			}
 		case syntax.Pipe, syntax.PipeAll:
-			pr, pw, err := newPipe()
+			pr, pw, err := r.newPipe()
 			if err != nil {
 				r.exit.fatal(err) // not being able to create a pipe is rare but critical
 				return
@@ -773,7 +773,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			if handed != nil && r2.stderr == r.stdout {
 				handed = nil // the handed pipe end is used by both elements
 			}
-			var wg sync.WaitGroup
+			wg := r.newWaitGroup()
 			wg.Go(func() {
 				r2.pipeElem(ctx, cm.X, pw, nil)
 				r2.exitSubshell()
@@ -1510,7 +1510,7 @@ func (r *Runner) endDiscard() bool {
 }
 
 func (r *Runner) hdocReader(rd *syntax.Redirect) (stdinFile, error) {
-	pr, pw, err := newPipe()
+	pr, pw, err := r.newPipe()
 	if err != nil {
 		return nil, err
 	}
@@ -1523,10 +1523,10 @@ func (r *Runner) hdocReader(rd *syntax.Redirect) (stdinFile, error) {
 	// as pipe writes may block once the buffer gets full.
 	// We still construct and buffer the entire heredoc first,
 	// as doing it concurrently would lead to different semantics and be racy.
-	go func() {
+	r.spawn(func() {
 		io.WriteString(pw, hdoc)
 		pw.Close()
-	}()
+	})
 	return pr, nil
 }
 
@@ -1638,18 +1638,18 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 	arg := r.literal(rd.Word)
 	switch rd.Op {
 	case syntax.WordHdoc:
-		pr, pw, err := newPipe()
+		pr, pw, err := r.newPipe()
 		if err != nil {
 			return nil, err
 		}
 		r.stdin = pr
 		// We write to the pipe in a new goroutine,
 		// as pipe writes may block once the buffer gets full.
-		go func() {
+		r.spawn(func() {
 			io.WriteString(pw, arg)
 			io.WriteString(pw, "\n")
 			pw.Close()
-		}()
+		})
 		return r.hold(pr, pr), nil
 	case syntax.DplOut:
 		switch arg {

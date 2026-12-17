@@ -8,19 +8,49 @@ package interp
 import (
 	"io"
 	"os"
+	"time"
 
 	"golang.org/x/term"
 )
 
-// stdinFile is the runner's standard input. Outside of js/wasm it is
-// always an [*os.File]: the only type that subprocesses can inherit,
-// and one supporting cancellable reads via [os.File.SetReadDeadline].
-type stdinFile = *os.File
+// stdinFile is the runner's standard input: an [*os.File], which
+// subprocesses can inherit and whose reads [os.File.SetReadDeadline] can
+// cancel, or any other reader.
+//
+// agent9: upstream requires an [*os.File], copying any other reader into
+// an [os.Pipe] from a goroutine that races with the caller and that a
+// workflow cannot schedule. A subprocess given another reader has
+// [os/exec] copy it instead.
+type stdinFile interface {
+	io.ReadCloser
+	SetReadDeadline(t time.Time) error
+}
+
+// readerFile adapts a plain reader into a stdinFile, its reads never
+// cancelled by a deadline.
+type readerFile struct{ io.Reader }
+
+func (r readerFile) Close() error {
+	if c, ok := r.Reader.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
+func (readerFile) SetReadDeadline(time.Time) error { return nil }
+
+func asStdinFile(r io.Reader) stdinFile {
+	if f, ok := r.(stdinFile); ok {
+		return f
+	}
+	return readerFile{r}
+}
 
 // newPipe returns an OS pipe; both ends are [*os.File] so they can
 // be inherited by subprocesses.
 func newPipe() (stdinFile, *os.File, error) {
-	return os.Pipe()
+	pr, pw, err := os.Pipe()
+	return pr, pw, err
 }
 
 // newStdinFile converts a reader into the runner's stdin. Readers
@@ -33,15 +63,7 @@ func newStdinFile(r io.Reader) (stdinFile, error) {
 	case nil:
 		return nil, nil
 	default:
-		pr, pw, err := os.Pipe()
-		if err != nil {
-			return nil, err
-		}
-		go func() {
-			io.Copy(pw, r)
-			pw.Close()
-		}()
-		return pr, nil
+		return readerFile{r}, nil // agent9: no copying goroutine
 	}
 }
 
@@ -51,13 +73,14 @@ func newStdinFile(r io.Reader) (stdinFile, error) {
 // as it stops [os.File.SetReadDeadline] from working,
 // which [Runner.readLine] needs to cancel blocking reads.
 func stdinTerminal(stdin stdinFile) (int, bool) {
-	if stdin == nil {
+	f, ok := stdin.(*os.File)
+	if !ok || f == nil {
 		return -1, false
 	}
-	fi, err := stdin.Stat()
+	fi, err := f.Stat()
 	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
 		return -1, false
 	}
-	fd := int(stdin.Fd())
+	fd := int(f.Fd())
 	return fd, term.IsTerminal(fd)
 }

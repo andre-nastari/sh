@@ -42,26 +42,17 @@ func validSignal(n int) bool {
 	return n > 0 && n < len(signalNames) && signalNames[n] != ""
 }
 
-func isDone(done chan struct{}) bool {
-	select {
-	case <-done:
-		return true
-	default:
-		return false
-	}
-}
+func isDone(done Event) bool { return done.IsSet() }
 
 // waitDone waits for a job to finish, unless the context is cancelled first,
 // as a job may outlive it; see [BackgroundContext]. In that case, it sets exit
 // as fatal and returns false.
-func waitDone(ctx context.Context, done chan struct{}, exit *exitStatus) bool {
-	select {
-	case <-done:
+func waitDone(ctx context.Context, done Event, exit *exitStatus) bool {
+	if done.Wait(ctx) {
 		return true
-	case <-ctx.Done():
-		exit.fatal(ctx.Err())
-		return false
 	}
+	exit.fatal(ctx.Err())
+	return false
 }
 
 func jobText(bg *bgProc) string {

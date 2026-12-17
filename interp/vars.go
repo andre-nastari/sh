@@ -360,9 +360,16 @@ func (r *Runner) lookupVar(name string) expand.Variable {
 		}
 		vr.Kind, vr.Str = expand.String, strconv.Itoa(n)
 	case "SRANDOM": // pseudo-random generator from the system
-		var p [4]byte
-		cryptorand.Read(p[:])
-		n := binary.NativeEndian.Uint32(p[:])
+		// agent9: once RANDOM is seeded, SRANDOM draws from the same
+		// generator, so a seeded shell is repeatable.
+		var n uint32
+		if r.rand != nil {
+			n = r.rand.Uint32()
+		} else {
+			var p [4]byte
+			cryptorand.Read(p[:])
+			n = binary.NativeEndian.Uint32(p[:])
+		}
 		vr.Kind, vr.Str = expand.String, strconv.FormatUint(uint64(n), 10)
 	case "DIRSTACK":
 		// Like dirs, the top of the stack comes first.
