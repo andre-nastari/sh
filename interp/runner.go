@@ -207,7 +207,7 @@ func catShortcutArg(stmt *syntax.Stmt) *syntax.Word {
 }
 
 func (r *Runner) updateExpandOpts() {
-	r.ecfg.GlobDir = nil
+	r.ecfg.GlobDir, r.ecfg.Stat = nil, nil
 	if r.opts[optNoGlob] {
 		r.ecfg.ReadDir2 = nil
 	} else {
@@ -217,6 +217,9 @@ func (r *Runner) updateExpandOpts() {
 		if r.globHandler != nil {
 			r.ecfg.GlobDir = func(dir, re string) ([]fs.DirEntry, error) {
 				return r.globHandler(r.handlerCtx(r.ectx, handlerKindReadDir, todoPos), dir, re)
+			}
+			r.ecfg.Stat = func(name string) (fs.FileInfo, error) {
+				return r.statHandler(r.handlerCtx(r.ectx, handlerKindReadDir, todoPos), name, true)
 			}
 		}
 	}

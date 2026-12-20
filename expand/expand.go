@@ -90,6 +90,11 @@ type Config struct {
 	// as "**", are listed with ReadDir2.
 	GlobDir func(dir, re string) ([]fs.DirEntry, error)
 
+	// Stat, when set, tells whether a literal element of a glob exists, and
+	// whether it is a directory, instead of listing it with ReadDir2, which
+	// lists the whole directory to check that it exists.
+	Stat func(name string) (fs.FileInfo, error)
+
 	// GlobStar corresponds to the shell option which allows globbing with "**".
 	GlobStar bool
 
@@ -1536,6 +1541,14 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 					match = ps.Join(base, match)
 				}
 				match = pathJoin2(sep, match, part)
+				if e.Stat != nil {
+					info, err := e.Stat(match)
+					if err != nil || wantDir && !info.IsDir() {
+						continue
+					}
+					newMatches = append(newMatches, pathJoin2(sep, dir, part))
+					continue
+				}
 				// We can't use [Config.ReadDir2] on the parent and match the directory
 				// entry by name, because short paths on Windows break that.
 				// Our only option is to [Config.ReadDir2] on the directory entry itself,

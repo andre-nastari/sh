@@ -249,6 +249,10 @@ func TestGlobDir(t *testing.T) {
 			asked = append(asked, "readdir "+dir)
 			return fs.ReadDir(mfs, strings.Trim(dir, "/"))
 		},
+		Stat: func(name string) (fs.FileInfo, error) {
+			asked = append(asked, "stat "+name)
+			return fs.Stat(mfs, strings.Trim(name, "/"))
+		},
 		GlobDir: func(dir, re string) ([]fs.DirEntry, error) {
 			asked = append(asked, "glob "+dir+" "+re)
 			// Every entry, as an index that cannot narrow returns.
@@ -259,7 +263,7 @@ func TestGlobDir(t *testing.T) {
 	qt.Assert(t, qt.IsNil(err))
 	qt.Assert(t, qt.DeepEquals(got, []string{"/m/2026-11-01", "/m/2026-11-02"}))
 	qt.Assert(t, qt.HasLen(asked, 2))
-	qt.Assert(t, qt.Equals(asked[0], "readdir /m"))
+	qt.Assert(t, qt.Equals(asked[0], "stat /m"))
 	qt.Assert(t, qt.Equals(asked[1], "glob /m (?s)^2026-11-[^/]*$"))
 
 	asked = nil
@@ -267,6 +271,11 @@ func TestGlobDir(t *testing.T) {
 	qt.Assert(t, qt.IsNil(err))
 	qt.Assert(t, qt.SliceContains(got, "/m/sub/x"))
 	for _, a := range asked {
-		qt.Assert(t, qt.Matches(a, `readdir .*`))
+		qt.Assert(t, qt.Matches(a, `(stat|readdir) .*`))
 	}
+
+	asked = nil
+	got, err = Fields(cfg, parseWord(t, "/m/2026-11-01/*"))
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.DeepEquals(got, []string{"/m/2026-11-01/*"}), qt.Commentf("a file is not a directory to glob in"))
 }

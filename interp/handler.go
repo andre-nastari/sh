@@ -504,7 +504,8 @@ func DefaultReadDirHandler2() ReadDirHandlerFunc2 {
 // pattern element, as [expand.Config.GlobDir] does: re is the regular
 // expression a whole entry name must match, and it may return entries that
 // do not. Without one, globbing lists directories with the read directory
-// handler. The context includes a [HandlerContext] value.
+// handler. With one, the stat handler checks the literal elements of a glob,
+// instead of listing them. The context includes a [HandlerContext] value.
 type GlobHandlerFunc func(ctx context.Context, dir, re string) ([]fs.DirEntry, error)
 
 // StatHandlerFunc is a handler which gets a file's information.
