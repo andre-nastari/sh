@@ -232,3 +232,41 @@ var _ fs.DirEntry = (*mockFileInfo)(nil)
 
 func (fi *mockFileInfo) Name() string      { return fi.name }
 func (fi *mockFileInfo) Type() fs.FileMode { return fi.typ }
+
+func TestGlobDir(t *testing.T) {
+	t.Parallel()
+	mfs := fstest.MapFS{
+		"m/2026-10-31": {},
+		"m/2026-11-01": {},
+		"m/2026-11-02": {},
+		"m/sub/x":      {},
+	}
+	var asked []string
+	cfg := &Config{
+		Env:      ListEnviron("PWD=/"),
+		GlobStar: true,
+		ReadDir2: func(dir string) ([]fs.DirEntry, error) {
+			asked = append(asked, "readdir "+dir)
+			return fs.ReadDir(mfs, strings.Trim(dir, "/"))
+		},
+		GlobDir: func(dir, re string) ([]fs.DirEntry, error) {
+			asked = append(asked, "glob "+dir+" "+re)
+			// Every entry, as an index that cannot narrow returns.
+			return fs.ReadDir(mfs, strings.Trim(dir, "/"))
+		},
+	}
+	got, err := Fields(cfg, parseWord(t, "/m/2026-11-*"))
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.DeepEquals(got, []string{"/m/2026-11-01", "/m/2026-11-02"}))
+	qt.Assert(t, qt.HasLen(asked, 2))
+	qt.Assert(t, qt.Equals(asked[0], "readdir /m"))
+	qt.Assert(t, qt.Equals(asked[1], "glob /m (?s)^2026-11-[^/]*$"))
+
+	asked = nil
+	got, err = Fields(cfg, parseWord(t, "/m/**"))
+	qt.Assert(t, qt.IsNil(err))
+	qt.Assert(t, qt.SliceContains(got, "/m/sub/x"))
+	for _, a := range asked {
+		qt.Assert(t, qt.Matches(a, `readdir .*`))
+	}
+}

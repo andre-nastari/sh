@@ -136,6 +136,9 @@ type Runner struct {
 	// glob expansion. It must be non-nil.
 	readDirHandler ReadDirHandlerFunc2
 
+	// globHandler, when set, lists a directory for a glob pattern element.
+	globHandler GlobHandlerFunc
+
 	// statHandler is a function responsible for getting file stat. It must be non-nil.
 	statHandler StatHandlerFunc
 
@@ -832,6 +835,14 @@ func ReadDirHandler2(f ReadDirHandlerFunc2) RunnerOption {
 	}
 }
 
+// GlobHandler sets the glob handler. See [GlobHandlerFunc] for more info.
+func GlobHandler(f GlobHandlerFunc) RunnerOption {
+	return func(r *Runner) error {
+		r.globHandler = f
+		return nil
+	}
+}
+
 // StatHandler sets the stat handler. See [StatHandlerFunc] for more info.
 func StatHandler(f StatHandlerFunc) RunnerOption {
 	return func(r *Runner) error {
@@ -1158,6 +1169,7 @@ func (r *Runner) Reset() {
 		execHandlerIsDefault: r.execHandlerIsDefault,
 		openHandler:          r.openHandler,
 		readDirHandler:       r.readDirHandler,
+		globHandler:          r.globHandler,
 		statHandler:          r.statHandler,
 		accessHandler:        r.accessHandler,
 		procSubstHandler:     r.procSubstHandler,
@@ -1463,6 +1475,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		execHandlerIsDefault: r.execHandlerIsDefault,
 		openHandler:          r.openHandler,
 		readDirHandler:       r.readDirHandler,
+		globHandler:          r.globHandler,
 		statHandler:          r.statHandler,
 		accessHandler:        r.accessHandler,
 		procSubstHandler:     r.procSubstHandler,

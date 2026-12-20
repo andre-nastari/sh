@@ -207,11 +207,17 @@ func catShortcutArg(stmt *syntax.Stmt) *syntax.Word {
 }
 
 func (r *Runner) updateExpandOpts() {
+	r.ecfg.GlobDir = nil
 	if r.opts[optNoGlob] {
 		r.ecfg.ReadDir2 = nil
 	} else {
 		r.ecfg.ReadDir2 = func(s string) ([]fs.DirEntry, error) {
 			return r.readDirHandler(r.handlerCtx(r.ectx, handlerKindReadDir, todoPos), s)
+		}
+		if r.globHandler != nil {
+			r.ecfg.GlobDir = func(dir, re string) ([]fs.DirEntry, error) {
+				return r.globHandler(r.handlerCtx(r.ectx, handlerKindReadDir, todoPos), dir, re)
+			}
 		}
 	}
 	r.ecfg.GlobStar = r.opts[optGlobStar]

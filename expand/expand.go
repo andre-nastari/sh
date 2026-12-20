@@ -82,6 +82,14 @@ type Config struct {
 	// see the TODO on interp.Runner.Dir.
 	ReadDir2 func(string) ([]fs.DirEntry, error)
 
+	// GlobDir, when set, lists a directory for a pattern element instead of
+	// ReadDir2, so it can ask an index for the names that may match rather
+	// than list them all. re is the regular expression a whole entry name
+	// must match; GlobDir may return entries that do not, and must return
+	// every one that does. Elements whose pattern has no such expression,
+	// as "**", are listed with ReadDir2.
+	GlobDir func(dir, re string) ([]fs.DirEntry, error)
+
 	// GlobStar corresponds to the shell option which allows globbing with "**".
 	GlobStar bool
 
@@ -1593,7 +1601,7 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 					rx = rxGlobStarDotGlob.MatchString
 				}
 				n := len(stack)
-				e.globDir(ps, base, dir.path, rx, wantDir, last, func(path string, link bool) {
+				e.globDir(ps, base, dir.path, "", rx, wantDir, last, func(path string, link bool) {
 					stack = append(stack, walkDir{path: path, link: link})
 				})
 				slices.Reverse(stack[n:])
@@ -1618,9 +1626,10 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 		} else if err != nil {
 			return nil, err
 		}
+		re, _ := pattern.Regexp(part, mode) // empty for a negated extglob
 		var newMatches []string
 		for _, dir := range matches {
-			if err := e.globDir(ps, base, dir, matcher, wantDir, true, func(path string, _ bool) {
+			if err := e.globDir(ps, base, dir, re, matcher, wantDir, true, func(path string, _ bool) {
 				newMatches = append(newMatches, path)
 			}); err != nil {
 				return nil, err
@@ -1640,13 +1649,20 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 
 // globDir calls match with the path of each entry in dir accepted by matcher,
 // only including directories if wantDir is set and symbolic links if links is set,
-// and whether the entry is a symbolic link.
-func (e *expander) globDir(ps internal.Paths, base, dir string, matcher func(string) bool, wantDir, links bool, match func(path string, link bool)) error {
+// and whether the entry is a symbolic link. re is the regular expression
+// matcher stands for, or empty when there is none.
+func (e *expander) globDir(ps internal.Paths, base, dir, re string, matcher func(string) bool, wantDir, links bool, match func(path string, link bool)) error {
 	fullDir := dir
 	if !ps.IsAbs(dir) {
 		fullDir = ps.Join(base, dir)
 	}
-	infos, err := e.readDir2(fullDir)
+	var infos []fs.DirEntry
+	var err error
+	if e.GlobDir != nil && re != "" {
+		infos, err = e.GlobDir(fullDir, re)
+	} else {
+		infos, err = e.readDir2(fullDir)
+	}
 	if err != nil {
 		return err
 	}
