@@ -27,6 +27,7 @@ package interp
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -1507,6 +1508,13 @@ func (r *Runner) subshell(background bool) *Runner {
 		origStdin:  r.origStdin,
 		origStdout: r.origStdout,
 		origStderr: r.origStderr,
+	}
+	if r.rand != nil {
+		// agent9: a subshell of a seeded shell is repeatable too. Its generator
+		// is its own, as it may run alongside its parent.
+		var seed [32]byte
+		binary.LittleEndian.PutUint64(seed[:], r.rand.Uint64())
+		r2.rand = mathrand.New(mathrand.NewChaCha8(seed))
 	}
 	// Variables, funcs, and aliases might be modified. A subshell which
 	// does not run alongside the parent shell only copies them once it

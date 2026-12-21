@@ -478,10 +478,17 @@ type stmtHold struct {
 
 func (h *stmtHold) acquire() { h.users.Add(1) }
 
-func (h *stmtHold) release() {
-	if h.users.Add(-1) == 0 {
-		h.closer.Close()
+// release returns the error of closing the file, when it does: a file which
+// writes its contents as it is closed may fail to.
+func (h *stmtHold) release() error {
+	if h.users.Add(-1) > 0 {
+		return nil
 	}
+	// execStarted may have closed it already.
+	if err := h.closer.Close(); !errors.Is(err, os.ErrClosed) {
+		return err
+	}
+	return nil
 }
 
 // cancelCloser lets a process substitution be held like a file.
@@ -498,12 +505,15 @@ func (r *Runner) hold(closer io.Closer, file any) *stmtHold {
 }
 
 // releaseHolds releases the holds recorded since there were n of them,
-// as their statement is done.
-func (r *Runner) releaseHolds(n int) {
+// as their statement is done, and returns the first error closing them.
+func (r *Runner) releaseHolds(n int) (first error) {
 	for _, h := range r.holds[n:] {
-		h.release()
+		if err := h.release(); first == nil {
+			first = err
+		}
 	}
 	r.holds = slices.Delete(r.holds, n, len(r.holds))
+	return first
 }
 
 // inheritedHolds returns the holds a subshell inherits, including exec's.
@@ -582,7 +592,21 @@ func (r *Runner) reportBgStart(pid int) {
 func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 	oldIn, oldOut, oldErr := r.stdin, r.stdout, r.stderr
 	n := len(r.holds)
-	defer func() { r.releaseHolds(n) }()
+	defer func() {
+		// agent9: a redirection whose file could not be written fails its
+		// statement, as a write which fails does.
+		err := r.releaseHolds(n)
+		if err == nil {
+			return
+		}
+		r.errf("%v\n", err)
+		if r.exit.ok() {
+			r.exit.code = 1
+			if r.opts[optErrExit] && !r.noErrExit {
+				r.exit.exiting = true
+			}
+		}
+	}()
 	var files []*stmtHold // excluding process substitutions, for exec
 	if len(st.Redirs) > 0 {
 		r.reportBgStart(0) // opening a file may block

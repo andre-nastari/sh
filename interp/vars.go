@@ -350,8 +350,8 @@ func (r *Runner) lookupVar(name string) expand.Variable {
 		vr.Kind, vr.Str = expand.String, strconv.Itoa(os.Getppid())
 	case "RANDOM": // not for cryptographic use
 		// Without a seed we use the global generator, which is seeded randomly
-		// and also uses ChaCha8. Note that [Runner.subshell] does not copy the
-		// seeded generator, so subshells start afresh like in bash.
+		// and also uses ChaCha8. Note that [Runner.subshell] seeds a new
+		// generator from a seeded one.
 		var n int
 		if r.rand != nil {
 			n = r.rand.IntN(randomMax)

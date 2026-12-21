@@ -21,7 +21,11 @@ from upstream is listed here and marked `agent9:` in the code.
   which reads ahead, so the shell cannot read the rest after it
   (`TestRunnerNonFileStdin` is skipped). agent9 runs no host processes.
 - **$SRANDOM** (`interp/vars.go`) draws from `$RANDOM`'s generator once it is
-  seeded, instead of crypto/rand, so a seeded shell repeats.
+  seeded, instead of crypto/rand, so a seeded shell repeats. A seeded shell's
+  subshells (`interp/api.go`) get a generator seeded from it, so they repeat too.
+- **Close errors** (`interp/runner.go`). A redirection's file that fails to
+  close prints the error and fails its statement. Upstream drops it: agent9's
+  files are written as they close, so a refused write looked like a success.
 
 Not covered by the Spawner: the default exec and process substitution
 handlers (host processes and FIFOs), `read`'s cancellation, which uses
