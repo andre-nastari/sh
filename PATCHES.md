@@ -33,6 +33,9 @@ from upstream is listed here and marked `agent9:` in the code.
   the host's clock, so a replayed workflow prints the same duration. Every
   write the shell makes itself goes through a host's wrapper, so a budget on
   output covers builtins, whose output no `ExecHandler` sees.
+- **A failed process substitution** (`interp/runner.go`) abandons its command,
+  as other failed expansions do. Upstream runs the command without the
+  argument: agent9 refuses `<(cmd)`, and a program must not run half-called.
 
 Not covered by the Spawner: the default exec and process substitution
 handlers (host processes and FIFOs), `read`'s cancellation, which uses

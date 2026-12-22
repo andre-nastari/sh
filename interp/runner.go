@@ -125,7 +125,7 @@ func (r *Runner) fillExpandConfig(ctx context.Context) {
 
 			psf, err := r.procSubstHandler(r.handlerCtx(ctx, handlerKindProcSubst, ps.OpPos), ps.Op)
 			if err != nil {
-				return "", err
+				return "", internal.Fatal(err) // agent9
 			}
 			r.procSubsts.add(psf)
 

@@ -154,3 +154,22 @@ func TestBuiltinOutputSeesEveryWriteOfTheShell(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailedProcessSubstitutionAbandonsItsCommand(t *testing.T) {
+	for _, src := range []string{"echo ran <(echo x)", "x=<(echo x); echo ran", "echo ran > >(cat)", "(echo ran <(echo x))"} {
+		file, err := syntax.NewParser().Parse(strings.NewReader(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		r, err := interp.New(interp.StdIO(nil, &out, &out), interp.ProcSubstHandler(
+			func(context.Context, syntax.ProcOperator) (*interp.ProcSubstFile, error) { return nil, errors.New("no") }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = r.Run(context.Background(), file)
+		if code, _ := interp.IsExitStatus(err); code != 1 || !strings.HasPrefix(out.String(), "no\n") || strings.Contains(out.String(), "ran") {
+			t.Errorf("%s: %v, %q", src, err, out.String())
+		}
+	}
+}
