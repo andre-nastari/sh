@@ -235,7 +235,7 @@ func (r *Runner) expandErr(err error) {
 	if err == nil {
 		return
 	}
-	fmt.Fprintln(r.stderr, err)
+	fmt.Fprintln(r.output(r.stderr), err) // agent9
 	_, unsetParam := errors.AsType[expand.UnsetParameterError](err)
 	_, fatal := errors.AsType[internal.FatalError](err)
 	switch {
@@ -349,15 +349,15 @@ func (r *Runner) handlerCtx(ctx context.Context, kind handlerKind, pos syntax.Po
 }
 
 func (r *Runner) out(s string) {
-	io.WriteString(r.stdout, s)
+	io.WriteString(r.output(r.stdout), s) // agent9
 }
 
 func (r *Runner) outf(format string, a ...any) {
-	fmt.Fprintf(r.stdout, format, a...)
+	fmt.Fprintf(r.output(r.stdout), format, a...) // agent9
 }
 
 func (r *Runner) errf(format string, a ...any) {
-	fmt.Fprintf(r.stderr, format, a...)
+	fmt.Fprintf(r.output(r.stderr), format, a...) // agent9
 }
 
 // unsupported reports syntax which only other language variants support.
@@ -1232,7 +1232,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			r.listDecls(cm.Variant.Value == "local", modes, valType, declQuery)
 		}
 	case *syntax.TimeClause:
-		start := time.Now()
+		start := r.clock() // agent9
 		if cm.Stmt != nil {
 			r.stmt(ctx, cm.Stmt)
 		}
@@ -1242,7 +1242,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 		} else {
 			r.outf("\n")
 		}
-		real := time.Since(start)
+		real := r.clock().Sub(start)
 		r.outf(format, "real", elapsedString(real, cm.PosixFormat))
 		// TODO: can we do these?
 		r.outf(format, "user", elapsedString(0, cm.PosixFormat))

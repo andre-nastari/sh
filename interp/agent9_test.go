@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"
@@ -87,6 +89,68 @@ func TestAStmtHandlerStopsLoopsThatCallNoCommand(t *testing.T) {
 		}
 		if err := r.Run(context.Background(), file); !errors.Is(err, stop) {
 			t.Errorf("%s: %v", src, err)
+		}
+	}
+}
+
+func TestTimeReadsTheClock(t *testing.T) {
+	file, err := syntax.NewParser().Parse(strings.NewReader("time :; (time :)"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	now := time.Unix(0, 0)
+	r, err := interp.New(interp.StdIO(nil, &out, &out), interp.Clock(func() time.Time {
+		now = now.Add(time.Minute)
+		return now
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(context.Background(), file); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out.String(), "real\t1m0.000s"); n != 2 {
+		t.Errorf("got %q", out.String())
+	}
+}
+
+// counting counts the bytes written through it.
+type counting struct {
+	io.Writer
+	n *atomic.Int64
+}
+
+func (c counting) Write(p []byte) (int, error) { c.n.Add(int64(len(p))); return c.Writer.Write(p) }
+
+func TestBuiltinOutputSeesEveryWriteOfTheShell(t *testing.T) {
+	for src, want := range map[string]int64{
+		"echo 1234":               5,
+		"printf 1234 >f":          4,
+		"printf 1234 | read x":    4,
+		"x=$(printf 1234)":        4,
+		"(printf 1234) >&2":       4,
+		"{ printf 1234 & wait; }": 4,
+		"x=1; set -x; : 1234":     9, // "+ : 1234\n"
+	} {
+		file, err := syntax.NewParser().Parse(strings.NewReader(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n atomic.Int64
+		r, err := interp.New(
+			interp.OpenHandler(func(context.Context, string, int, os.FileMode) (io.ReadWriteCloser, error) { return refusing{}, nil }),
+			interp.StdIO(nil, io.Discard, io.Discard),
+			interp.BuiltinOutput(func(w io.Writer) io.Writer { return counting{w, &n} }))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Run(context.Background(), file) // refusing fails its redirection
+		if src == "printf 1234 >f" {
+			want += int64(len("refused\n"))
+		}
+		if n.Load() != want {
+			t.Errorf("%s: counted %d bytes, want %d", src, n.Load(), want)
 		}
 	}
 }

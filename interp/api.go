@@ -234,6 +234,12 @@ type Runner struct {
 	// stmtHandler, when set, is called before each statement; see [StmtHandler].
 	stmtHandler StmtHandlerFunc
 
+	// now, when set, is the clock the time keyword reads; see [Clock].
+	now func() time.Time
+
+	// builtinOutput, when set, wraps what the shell itself writes to; see [BuiltinOutput].
+	builtinOutput func(io.Writer) io.Writer
+
 	// jobsCtx, when non-nil, is the context which ends background jobs
 	// instead of the one given to Run; see [BackgroundContext].
 	jobsCtx context.Context
@@ -1181,6 +1187,8 @@ func (r *Runner) Reset() {
 		bgJobs:               r.bgJobs,
 		spawner:              r.spawner,
 		stmtHandler:          r.stmtHandler,
+		now:                  r.now,
+		builtinOutput:        r.builtinOutput,
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
 
@@ -1488,6 +1496,8 @@ func (r *Runner) subshell(background bool) *Runner {
 		bgJobs:               r.bgJobs,
 		spawner:              r.spawner,
 		stmtHandler:          r.stmtHandler,
+		now:                  r.now,
+		builtinOutput:        r.builtinOutput,
 		jobsCtx:              r.jobsCtx,
 		stdin:                r.stdin,
 		stdout:               r.stdout,

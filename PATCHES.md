@@ -29,6 +29,10 @@ from upstream is listed here and marked `agent9:` in the code.
 - **StmtHandler** (`interp/stmthandler.go`, new) is called before each
   statement. A `CallHandler` never sees assignments or `((...))`, so a loop of
   them could not be bounded without a clock, which a workflow cannot use.
+- **Clock** and **BuiltinOutput** (`interp/hostoptions.go`, new). `time` reads
+  the host's clock, so a replayed workflow prints the same duration. Every
+  write the shell makes itself goes through a host's wrapper, so a budget on
+  output covers builtins, whose output no `ExecHandler` sees.
 
 Not covered by the Spawner: the default exec and process substitution
 handlers (host processes and FIFOs), `read`'s cancellation, which uses
