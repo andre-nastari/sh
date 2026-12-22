@@ -163,7 +163,9 @@ func TestAFailedProcessSubstitutionAbandonsItsCommand(t *testing.T) {
 		}
 		var out strings.Builder
 		r, err := interp.New(interp.StdIO(nil, &out, &out), interp.ProcSubstHandler(
-			func(context.Context, syntax.ProcOperator) (*interp.ProcSubstFile, error) { return nil, errors.New("no") }))
+			func(context.Context, syntax.ProcOperator) (*interp.ProcSubstFile, error) {
+				return nil, errors.New("no")
+			}))
 		if err != nil {
 			t.Fatal(err)
 		}
