@@ -399,6 +399,12 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 		r.exit.fatal(fmt.Errorf("statement nesting is deeper than %d levels", maxStmtDepth))
 		return
 	}
+	if r.stmtHandler != nil { // agent9
+		if err := r.stmtHandler(ctx); err != nil {
+			r.exit.fatal(err)
+			return
+		}
+	}
 	r.stmtDepth++
 	defer func() { r.stmtDepth-- }()
 	r.exit = exitStatus{}

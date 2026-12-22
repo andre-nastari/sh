@@ -231,6 +231,9 @@ type Runner struct {
 	// spawner, when set, runs the concurrent work; see [Spawner].
 	spawner Spawner
 
+	// stmtHandler, when set, is called before each statement; see [StmtHandler].
+	stmtHandler StmtHandlerFunc
+
 	// jobsCtx, when non-nil, is the context which ends background jobs
 	// instead of the one given to Run; see [BackgroundContext].
 	jobsCtx context.Context
@@ -1177,6 +1180,7 @@ func (r *Runner) Reset() {
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
 		spawner:              r.spawner,
+		stmtHandler:          r.stmtHandler,
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
 
@@ -1483,6 +1487,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
 		spawner:              r.spawner,
+		stmtHandler:          r.stmtHandler,
 		jobsCtx:              r.jobsCtx,
 		stdin:                r.stdin,
 		stdout:               r.stdout,

@@ -26,6 +26,9 @@ from upstream is listed here and marked `agent9:` in the code.
 - **Close errors** (`interp/runner.go`). A redirection's file that fails to
   close prints the error and fails its statement. Upstream drops it: agent9's
   files are written as they close, so a refused write looked like a success.
+- **StmtHandler** (`interp/stmthandler.go`, new) is called before each
+  statement. A `CallHandler` never sees assignments or `((...))`, so a loop of
+  them could not be bounded without a clock, which a workflow cannot use.
 
 Not covered by the Spawner: the default exec and process substitution
 handlers (host processes and FIFOs), `read`'s cancellation, which uses

@@ -61,3 +61,32 @@ func TestASeededShellsSubshellsRepeat(t *testing.T) {
 		}
 	}
 }
+
+func TestAStmtHandlerStopsLoopsThatCallNoCommand(t *testing.T) {
+	stop := errors.New("enough")
+	for _, src := range []string{
+		"while ((1)); do ((i++)); done",
+		"for ((;;)); do x=1; done",
+		"while [[ 1 ]]; do [[ 1 ]]; done",
+		"(while ((1)); do ((i++)); done)",
+		"x=$(while ((1)); do ((i++)); done)",
+	} {
+		file, err := syntax.NewParser().Parse(strings.NewReader(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		r, err := interp.New(interp.StmtHandler(func(context.Context) error {
+			if n++; n > 100 {
+				return stop
+			}
+			return nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Run(context.Background(), file); !errors.Is(err, stop) {
+			t.Errorf("%s: %v", src, err)
+		}
+	}
+}
